@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RB26DETT Sound Simulator — rev the Nissan Skyline GT-R (R32-R34) engine in your browser</title><meta name="description" content="Hear the RB26DETT (Nissan Skyline GT-R (R32-R34)) rev to 8,000 rpm in your browser. Free synthesized engine sound with dyno curve, no download or sign-up.">
+<style>
+body{font-family:system-ui,sans-serif;background:#0e1216;color:#e8edf2;margin:0;padding:24px;line-height:1.55}
+.wrap{max-width:920px;margin:0 auto}
+a{color:#ff8a5c}
+h1{font-size:32px;margin:0 0 6px}
+.sub{color:#9fb0c0;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:#151d25;border:1px solid #26313d;border-radius:14px;padding:16px}
+.card h3{margin:0 0 4px}
+.meta{color:#9fb0c0;font-size:14px}
+.dash{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.rpm{font-size:54px;font-weight:700;line-height:1}
+.unit{color:#9fb0c0}
+canvas{width:100%;height:180px;display:block}
+input[type=range]{width:100%;height:36px}
+#throttle{width:100%;padding:18px;font-size:18px;background:#e4572e;border:none;color:#fff;border-radius:12px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid #26313d;padding:8px;text-align:left}
+.pro{background:linear-gradient(135deg,#1d2733,#2a1a12);border:1px solid #e4572e;border-radius:14px;padding:18px;margin:22px 0}
+footer{color:#7d8fa0;font-size:13px;margin-top:32px}
+@media(max-width:640px){.dash{grid-template-columns:1fr}.rpm{font-size:42px}}
+</style></head><body><div class="wrap">
+<p><a href="../index.html">JDM Engine Sound Simulator</a></p>
+
+<h1>RB26DETT Sound Simulator</h1>
+<p class="sub">Nissan Skyline GT-R (R32-R34) · Inline-6 twin-turbo · 2.6L</p>
+<p>Godzilla's heart. The RB26DETT was officially rated at 280 hp under Japan's gentlemen's agreement — everyone knew it made more.</p>
+
+<div class="dash">
+ <div class="card">
+  <div class="rpm"><span id="rpm">0</span> <span class="unit">rpm</span></div>
+  <div class="unit">RB26DETT · redline 8,000 rpm · 280 hp · 392 Nm</div>
+  <canvas id="dyno" width="760" height="360"></canvas>
+  <div class="unit">Dyno curve — orange hp, blue torque</div>
+ </div>
+ <div class="card">
+  <p>Throttle</p>
+  <input type="range" id="slider" min="0" max="100" value="0" aria-label="Throttle">
+  <button id="throttle">HOLD TO REV</button>
+  <p class="unit">Sound on. Hold the button or drag the slider.</p>
+ </div>
+</div>
+<script type="application/json" id="engdata">{"slug": "rb26dett", "name": "RB26DETT", "car": "Nissan Skyline GT-R (R32-R34)", "layout": "Inline-6 twin-turbo", "disp": "2.6L", "idle": 800, "redline": 8000, "hp": 280, "nm": 392, "fire": 3, "turbo": 1, "vtec": 0, "rough": 0.5, "blurb": "Godzilla's heart. The RB26DETT was officially rated at 280 hp under Japan's gentlemen's agreement \u2014 everyone knew it made more."}</script>
+<script>
+const ENG=JSON.parse(document.getElementById('engdata').textContent);
+let rpm=0,throttle=0,holding=false,ctx=null,n=null;
+const $=id=>document.getElementById(id);
+function torqueAt(r){const x=r/ENG.redline;let t=ENG.nm*Math.pow(Math.max(0,Math.sin(Math.PI*Math.min(1,0.15+x*0.95))),1.2);
+ if(ENG.vtec&&r>ENG.vtec)t*=1.12; return t;}
+function hpAt(r){return torqueAt(r)*r/9549*1.36;}
+function draw(){const c=$('dyno'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+ g.strokeStyle='#33404e';g.strokeRect(40,20,c.width-60,c.height-60);
+ const plot=(fn,max,col)=>{g.beginPath();g.strokeStyle=col;g.lineWidth=3;
+  for(let r=0;r<=ENG.redline;r+=100){const x=40+(c.width-60)*r/ENG.redline,y=c.height-40-(c.height-60)*fn(r)/max;
+   r===0?g.moveTo(x,y):g.lineTo(x,y);}g.stroke();};
+ plot(hpAt,ENG.hp*1.2,'#e4572e');plot(torqueAt,ENG.nm*1.25,'#4da3ff');
+ if(ENG.vtec){const x=40+(c.width-60)*ENG.vtec/ENG.redline;g.strokeStyle='#ffd166';g.setLineDash([6,6]);
+  g.beginPath();g.moveTo(x,20);g.lineTo(x,c.height-40);g.stroke();g.setLineDash([]);
+  g.fillStyle='#ffd166';g.font='20px system-ui';g.fillText('VTEC',x+6,44);}
+ const x=40+(c.width-60)*Math.min(rpm,ENG.redline)/ENG.redline;
+ g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(x,20);g.lineTo(x,c.height-40);g.stroke();
+ g.fillStyle='#e8edf2';g.font='24px system-ui';g.fillText(Math.round(hpAt(rpm))+' hp',50,50);
+ g.fillStyle='#4da3ff';g.fillText(Math.round(torqueAt(rpm))+' Nm',50,84);}
+function audio(){if(ctx)return;ctx=new (window.AudioContext||window.webkitAudioContext)();
+ const mk=t=>{const o=ctx.createOscillator();o.type=t;return o;};
+ const o1=mk('sawtooth'),o2=mk('square'),sub=mk('sine');
+ const sh=ctx.createWaveShaper(),curve=new Float32Array(256);
+ for(let i=0;i<256;i++){const x=i/128-1;curve[i]=Math.tanh(2.4*x);}sh.curve=curve;
+ const f=ctx.createBiquadFilter();f.type='lowpass';
+ const g=ctx.createGain();g.gain.value=0;
+ const g2=ctx.createGain();g2.gain.value=0.35;
+ o1.connect(sh);o2.connect(g2);g2.connect(sh);sub.connect(sh);sh.connect(f);f.connect(g);g.connect(ctx.destination);
+ // turbo whistle: filtered noise
+ const len=ctx.sampleRate*2,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+ const noise=ctx.createBufferSource();noise.buffer=buf;noise.loop=true;
+ const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.Q.value=18;
+ const ng=ctx.createGain();ng.gain.value=0;
+ noise.connect(bp);bp.connect(ng);ng.connect(ctx.destination);
+ o1.start();o2.start();sub.start();noise.start();
+ n={o1,o2,sub,f,g,bp,ng};}
+function tick(){const target=throttle>0.02?ENG.idle+(ENG.redline-ENG.idle)*throttle:0;
+ const rate=target>rpm?3000:2100;
+ rpm+=Math.max(-rate/60,Math.min(rate/60,target-rpm));if(rpm<1)rpm=0;
+ $('rpm').textContent=Math.round(rpm).toLocaleString();draw();
+ if(n){const t=ctx.currentTime;
+  if(rpm>0){const fr=rpm/60*ENG.fire*(1+ (Math.random()-0.5)*0.004*ENG.rough*10);
+   n.o1.frequency.setTargetAtTime(fr,t,0.03);
+   n.o2.frequency.setTargetAtTime(fr*2.02,t,0.03);
+   n.sub.frequency.setTargetAtTime(fr/2,t,0.03);
+   const vtecOn=ENG.vtec&&rpm>ENG.vtec;
+   n.f.frequency.setTargetAtTime(280+rpm*0.55+throttle*2000+(vtecOn?1600:0),t,0.05);
+   n.g.gain.setTargetAtTime(0.045+throttle*0.15,t,0.05);
+   if(ENG.turbo){n.bp.frequency.setTargetAtTime(2200+rpm*0.9,t,0.08);
+    n.ng.gain.setTargetAtTime(throttle>0.4&&rpm>ENG.redline*0.35?0.012+throttle*0.02:0,t,0.1);}
+  }else{n.g.gain.setTargetAtTime(0,t,0.05);n.ng.gain.setTargetAtTime(0,t,0.05);}}
+ requestAnimationFrame(tick);}
+$('slider').addEventListener('input',e=>{audio();ctx.resume();if(!holding)throttle=e.target.value/100;});
+const btn=$('throttle');
+btn.addEventListener('pointerdown',e=>{e.preventDefault();audio();ctx.resume();holding=true;throttle=1;$('slider').value=100;});
+const rel=()=>{holding=false;throttle=0;$('slider').value=0;};
+btn.addEventListener('pointerup',rel);btn.addEventListener('pointerleave',rel);
+draw();tick();
+</script>
+<h2>RB26DETT specs</h2>
+<table>
+<tr><th>Engine</th><td>RB26DETT</td></tr>
+<tr><th>Found in</th><td>Nissan Skyline GT-R (R32-R34)</td></tr>
+<tr><th>Layout</th><td>Inline-6 twin-turbo</td></tr>
+<tr><th>Displacement</th><td>2.6L</td></tr>
+<tr><th>Power</th><td>280 hp</td></tr>
+<tr><th>Torque</th><td>392 Nm</td></tr>
+<tr><th>Redline</th><td>8,000 rpm</td></tr>
+</table>
+
+<div class="pro">
+ <h2>Build your own engine — coming soon</h2>
+ <p>Free forever: every preset engine, full sound, dyno curves. Pro will let you design your own
+ engine (cylinders, displacement, turbo, redline), save builds and share them. Join the waitlist
+ by bookmarking this page — launch price planned at $9/month.</p>
+</div>
+<h2>More engines</h2><ul><li><a href="13b-rotary.html">13B Rotary sound simulator</a> — Mazda RX-7 (FD3S)</li>
+<li><a href="2jz-gte.html">2JZ-GTE sound simulator</a> — Toyota Supra (JZA80)</li>
+<li><a href="sr20det.html">SR20DET sound simulator</a> — Nissan Silvia (S13-S15)</li>
+<li><a href="ej20.html">EJ20 sound simulator</a> — Subaru Impreza WRX STI</li>
+<li><a href="b18c.html">B18C VTEC sound simulator</a> — Honda Integra Type R (DC2)</li>
+<li><a href="f20c.html">F20C VTEC sound simulator</a> — Honda S2000 (AP1)</li>
+<li><a href="4a-ge.html">4A-GE sound simulator</a> — Toyota AE86 / MR2</li>
+<li><a href="k20a.html">K20A VTEC sound simulator</a> — Honda Civic Type R (EP3/FD2)</li>
+<li><a href="k6a-kei.html">K6A Kei Turbo sound simulator</a> — Suzuki Cappuccino / Alto Works</li></ul>
+<footer>Fan-made simulator. Engine names belong to their respective manufacturers; not affiliated with Mazda, Nissan, Toyota, Subaru, Honda or Suzuki. Sounds are synthesized in your browser, not recordings.</footer>
+</div></body></html>
